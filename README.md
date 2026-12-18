@@ -53,7 +53,7 @@ mkdir -p $LSST_STACK && cd $LSST_STACK
 curl -OL https://ls.st/lsstinstall
 bash lsstinstall -X w_2026_51 -S -P -p $LSST_STACK/conda   # -X: exact environment; -S: binaries only
 source loadLSST.sh
-eups distrib install -t w_2026_51 lsst_distrib             # 5-15 min in total
+eups distrib install -t w_2026_51 lsst_distrib             # 5-15 min in total, depending on network
 ```
 
 **w_2026_51 needs one fix.** Its Butler client requires `httpx2>=2.18`, but its environment ships 2.17.1, so
@@ -101,7 +101,7 @@ In a new shell, set up the environment again first:
 cd /path/to/this/repository
 export LSST_STACK=$HOME/lsst_stack
 source env.sh
-./run.sh /path/to/workdir 64     # work directory, number of parallel workers; ~25 min with 64
+./run.sh /path/to/workdir 64     # work directory, number of parallel workers; ~25 min with 64, ~10 of it downloading
 ```
 
 Options, given before the work directory:
@@ -112,9 +112,10 @@ Options, given before the work directory:
 | `--logo` | Draw the Rubin @ JuricLab logo in the image's top-left corner. Off by default; needs `rsvg-convert` (librsvg) |
 
 `run.sh` runs every stage in order and prints each command as it goes. The finished movies are
-`<workdir>/cosmos_going_deep.mp4` (1920×1080) and `<workdir>/cosmos_going_deep_4k.mp4` (3840×2160). If a stage
+`<workdir>/cosmos_going_deep.mp4` (1920×1080) and `<workdir>/cosmos_going_deep_4k.mp4` (3840×2160), each 38 s
+(1,145 frames at 30 fps). `ffprobe` and `ffmpeg` are on your `PATH` after `source env.sh`, if you want to check them. If a stage
 fails, fix the cause and re-run `run.sh`: the slow stages (warp, clean, coadd, movie frames) skip outputs
-that already exist. A few dozen `RuntimeWarning: invalid value encountered in divide` lines from
+that already exist. Up to ~80 `RuntimeWarning: invalid value encountered in divide` lines from
 `lupton_rgb.py` during the frame stage are expected and harmless.
 
 ## How it works
