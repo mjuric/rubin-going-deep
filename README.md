@@ -156,3 +156,8 @@ A few things this project had to figure out, useful beyond it:
 | `fetch_intro.sh`, `dss_clean.py`, `intro.py`, `frames.py` | Intro and frame rendering |
 | `common/rsp.py` | Minimal RSP client (TAP, SIA, DataLink, cutouts) |
 | `common/juriclab_brand.py`, `uw-mark.svg`, `Unbounded.ttf`, `OFL.txt` | The optional logo (`--logo`) |
+
+## License
+
+BSD 3-Clause (see `LICENSE`), except the font `common/Unbounded.ttf` (SIL Open Font License, `common/OFL.txt`)
+and the University of Washington mark `common/uw-mark.svg`, which are used only for the optional logo.
