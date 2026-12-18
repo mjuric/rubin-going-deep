@@ -9,13 +9,12 @@ Usage: python warp.py <outdir> <tract> <patch> [workers]
 """
 import multiprocessing as mp
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
 
 OUT, TRACT, PATCH = Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
-WORKERS = int(sys.argv[4]) if len(sys.argv) > 4 else 16
+WORKERS = int(sys.argv[4]) if len(sys.argv) > 4 else 32
 REPO, COLL, SKYMAP = "https://data.lsst.cloud/api/butler/repo/dp2/butler.yaml", "dp2", "lsst_cells_v2"
 BAD = ["BAD", "CR", "NO_DATA", "EDGE", "STREAK"]  # keep SAT/SUSPECT: interpolated star cores, fine for display
 
@@ -30,15 +29,10 @@ def butler():
     return _b
 
 
-def get_visit_image(visit, det):
-    """Download one visit_image as an afw Exposure. The RSP Butler server sometimes fails under load: retry."""
-    for attempt in range(5):
-        try:
-            return butler().get("visit_image", instrument="LSSTCam", visit=visit, detector=det).to_legacy()
-        except Exception:
-            if attempt == 4:
-                raise
-            time.sleep(15)
+def new_butler():
+    """Pool initializer: a Butler client inherited across fork() does not work; each worker makes its own."""
+    global _b
+    _b = None
 
 
 def patch_geom():
@@ -62,7 +56,7 @@ def warp_visit(args):
     var = []
     mjd = None
     for det in dets:
-        exp = get_visit_image(visit, det)
+        exp = butler().get("visit_image", instrument="LSSTCam", visit=visit, detector=det).to_legacy()  # -> afw Exposure
         mi = exp.photoCalib.calibrateImage(exp.maskedImage)  # nJy (identity if already calibrated)
         exp.setMaskedImage(mi)
         if mjd is None:
@@ -86,6 +80,15 @@ def warp_visit(args):
     return band, visit, f"{len(dets)} ccd"
 
 
+def run_job(args):
+    """warp_visit, with any error re-raised as a plain RuntimeError (Butler exceptions can't be sent back to the
+    parent process, which would hang the pool instead of failing)."""
+    try:
+        return warp_visit(args)
+    except Exception as e:
+        raise RuntimeError(f"visit {args[1]}: {type(e).__name__}: {e}") from None
+
+
 def main():
     b = butler()
     jobs = []
@@ -97,8 +100,8 @@ def main():
             per.setdefault(r.dataId["visit"], []).append(r.dataId["detector"])
         jobs += [(band, v, sorted(d)) for v, d in per.items()]
     print(f"{len(jobs)} visits to warp", flush=True)
-    with mp.get_context("fork").Pool(WORKERS) as pool:
-        for k, (band, visit, msg) in enumerate(pool.imap_unordered(warp_visit, jobs)):
+    with mp.get_context("fork").Pool(WORKERS, initializer=new_butler) as pool:
+        for k, (band, visit, msg) in enumerate(pool.imap_unordered(run_job, jobs)):
             if k % 25 == 0 or msg == "empty":
                 print(k, band, visit, msg, flush=True)
     print("done", flush=True)

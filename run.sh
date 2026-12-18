@@ -21,7 +21,7 @@ mkdir -p "$P/data"; cp data/inset.json "$P/data/"
 # Inputs: catalogs, and every g/r/i visit_image overlapping the patch warped onto the patch grid
 python fetch_data.py "$P"
 python objects_xy.py "$P"
-python warp.py "$P/warps" 9813 45 16  # more parallel downloads overload the RSP Butler
+python warp.py "$P/warps" 9813 45 "$N"
 
 # Clean the warps, build the 540 coadd steps, find the asteroids
 python clean.py "$P/warps" "$P/clean" "$N"

@@ -32,9 +32,10 @@ Visualization Studio (Moon Phase and Libration 2025). Optional logo font: Unboun
   it to `~/.data.lsst.cloud.token` (one line, `chmod 600`).
 - **A Linux x86_64 machine** that can run the LSST Science Pipelines binaries (tested on Rocky Linux 9,
   glibc 2.34). More cores help: the default run uses 64 parallel workers.
-- **Disk:** ~16 GB for the LSST stack, ~75 GB for the working directory (warped exposures 18 GB, cleaned
+- **Disk:** ~16 GB for the LSST stack, ~85 GB for the working directory (warped exposures 18 GB, cleaned
   exposures 18 GB, coadd steps 33 GB, frames). The downloaded exposures are not kept.
-- **Memory:** the clean stage needs ~18 GB with 24 workers, the coadd stage ~35 GB.
+- **Memory:** the coadd stage needs ~35 GB; the clean stage ~18 GB with 24 workers, and more with more workers.
+  Tested on a machine with 1.5 TB; on a smaller one, use fewer workers.
 - **Network:** every overlapping detector image (1,453 of them) is downloaded once; this took about 10 minutes
   on a university network.
 
@@ -52,7 +53,7 @@ mkdir -p $LSST_STACK && cd $LSST_STACK
 curl -OL https://ls.st/lsstinstall
 bash lsstinstall -X w_2026_51 -S -P -p $LSST_STACK/conda   # -X: exact environment; -S: binaries only
 source loadLSST.sh
-eups distrib install -t w_2026_51 lsst_distrib             # ~15 min in total
+eups distrib install -t w_2026_51 lsst_distrib             # 5-15 min in total
 ```
 
 **w_2026_51 needs one fix.** Its Butler client requires `httpx2>=2.18`, but its environment ships 2.17.1, so
@@ -94,9 +95,13 @@ If this fails with an authentication error, check the token file and its scopes.
 
 ### 3. Run
 
+In a new shell, set up the environment again first:
+
 ```bash
+cd /path/to/this/repository
+export LSST_STACK=$HOME/lsst_stack
 source env.sh
-./run.sh /path/to/workdir 64     # work directory, number of parallel workers
+./run.sh /path/to/workdir 64     # work directory, number of parallel workers; ~25 min with 64
 ```
 
 Options, given before the work directory:
@@ -109,7 +114,8 @@ Options, given before the work directory:
 `run.sh` runs every stage in order and prints each command as it goes. The finished movies are
 `<workdir>/cosmos_going_deep.mp4` (1920×1080) and `<workdir>/cosmos_going_deep_4k.mp4` (3840×2160). If a stage
 fails, fix the cause and re-run `run.sh`: the slow stages (warp, clean, coadd, movie frames) skip outputs
-that already exist.
+that already exist. A few dozen `RuntimeWarning: invalid value encountered in divide` lines from
+`lupton_rgb.py` during the frame stage are expected and harmless.
 
 ## How it works
 
@@ -139,8 +145,9 @@ A few things this project had to figure out, useful beyond it:
 - **Images come back as `lsst.images` types.** In DP2, `visit_image` is an `lsst.images.VisitImage`, not an
   `lsst.afw.image.Exposure`. `.to_legacy()` converts it for code that needs `afw`, such as the warper.
   `lsst.images` has no resampling of its own; Rubin's pipelines also warp with `afw`.
-- **Don't download too much in parallel.** With 64 parallel Butler downloads, the server returned errors for
-  a large fraction of requests; with 16, a few percent. `warp.py` uses 16 workers and retries failures.
+- **One Butler client per process.** A Butler client created before `fork()` fails on its first request in
+  the child process. `warp.py` creates a fresh one in each worker (a `Pool` initializer). With that, 64
+  parallel downloads ran without a single error.
 - **Catalogs:** `common/rsp.py` is a small client for the RSP's TAP, SIA, DataLink and cutout services,
   using only `requests` and `astropy`. It doesn't need the LSST stack.
 
